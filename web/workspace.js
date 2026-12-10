@@ -199,6 +199,19 @@
       pane.titleRaf = requestAnimationFrame(() => { pane.titleRaf = 0; renderHeader(pane); });
     });
     term.attachCustomKeyEventHandler((ev) => keyHandler(pane, ev));
+    // Claude Code copies its own (mouse-mode) selection with OSC 52; xterm.js ignores that by default, so Claude reports
+    // "copied" while the clipboard stays empty. Only writes are honoured: a "?" query would let the program read the clipboard.
+    term.parser.registerOscHandler(52, (data) => {
+      const semi = data.indexOf(';');
+      const payload = semi < 0 ? '' : data.slice(semi + 1);
+      if (!payload || payload === '?') return true;
+      try {
+        const bin = atob(payload);
+        const text = new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+        if (text) copyText(text);
+      } catch { /* malformed base64: ignore */ }
+      return true;
+    });
     pane.term = term;
     pane.fit = fit;
   }
