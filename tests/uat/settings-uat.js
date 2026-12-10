@@ -92,7 +92,7 @@ async function main() {
   const cfgFile = () => JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8'));
 
   const initial = await getSettings();
-  const defaults = { mode: 'text', hidden: [], defaults: { status: 'active', group: '', starredOnly: false }, lang: 'vi' };
+  const defaults = { mode: 'text', hidden: [], defaults: { status: 'active', group: '', starredOnly: false }, lang: 'vi', preferSelection: false };
   assert(eq(initial.ui, defaults), 'fresh CM_HOME starts with default ui: ' + JSON.stringify(initial.ui));
 
   const openDlg = async () => { await c.eval(`document.querySelector('#settingsBtn').click()`); await c.until(`document.querySelector('#settingsDlg').open`, 'settings dialog'); };
@@ -154,6 +154,15 @@ async function main() {
       assert(await c.eval(`document.querySelector('#${btn}').getAttribute('aria-pressed')`) === String(checked), `Sessions toggle #${btn} reflects ${field}`);
       assert(await dlgState(`$('#${id}').checked`) === checked, `dialog reflects ${field}`);
     }
+  }
+
+  // ---- 3a. always prefer text selection
+  for (const on of [true, false]) {
+    await change('preferSelection=' + on, `const e = $('#stPrefSel'); e.checked = ${on}; fire(e, 'change');`);
+    const s = await getSettings();
+    assert(s.ui.preferSelection === on && uiFile().preferSelection === on, `preferSelection=${on} persisted`);
+    assert(await c.eval(`CM.settings.get().ui.preferSelection`) === on, `UI state reflects preferSelection=${on}`);
+    assert(await dlgState(`$('#stPrefSel').checked`) === on, `dialog reflects preferSelection=${on}`);
   }
 
   // ---- 3b. language: vi (default) -> en -> vi; visible labels follow without a manual reload

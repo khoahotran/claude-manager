@@ -16,7 +16,7 @@
   const STATUS = ['active', 'archived', 'trashed', 'all'];
   const LANGS = ['vi', 'en'];
 
-  const S = { ok: false, sources: [], models: [], efforts: [], ui: { mode: 'text', hidden: [], defaults: { status: 'active', group: '', starredOnly: false }, lang: I18N.lang } };
+  const S = { ok: false, sources: [], models: [], efforts: [], ui: { mode: 'text', hidden: [], defaults: { status: 'active', group: '', starredOnly: false }, lang: I18N.lang, preferSelection: false } };
   /** defaults.group contract: '' (flat) or 'project'; older stored values may be booleans. */
   const grpVal = (g) => (g === true || g === 'project' ? 'project' : '');
 
@@ -27,6 +27,7 @@
       hidden: Array.isArray(u && u.hidden) ? [...new Set(u.hidden.filter((k) => typeof k === 'string' && ALL_KEYS.has(k)))] : [],
       defaults: { status: STATUS.includes(d.status) ? d.status : 'active', group: grpVal(d.group), starredOnly: !!d.starredOnly },
       lang: u && LANGS.includes(u.lang) ? u.lang : I18N.lang,   // an older server without ui.lang: keep the local choice
+      preferSelection: !!(u && u.preferSelection),
     };
   }
   try { const l = JSON.parse(store.get('cm-ui') || 'null'); if (l) S.ui = cleanUi(l); } catch { /* ignore */ }
@@ -99,6 +100,10 @@
         </div>
         <p class="muted small">${esc(T('settings.mode_hint'))}</p>
       </section>
+      <section class="st-sec"><h3>${esc(T('settings.selection_title'))}</h3>
+        <label class="chk"><input type="checkbox" id="stPrefSel" ${d.ui.preferSelection ? 'checked' : ''}> ${esc(T('settings.prefer_selection'))}</label>
+        <p class="muted small">${esc(T('settings.prefer_selection_hint'))}</p>
+      </section>
       <section class="st-sec"><h3>${esc(T('settings.showhide_title'))}</h3><p class="muted small">${esc(T('settings.showhide_hint'))}</p>${grp}</section>
       <section class="st-sec"><h3>${esc(T('settings.defaults_title'))}</h3>
         <div class="def-row">
@@ -126,6 +131,7 @@
       const h = draft.ui.hidden, k = t.dataset.show;
       if (t.checked) draft.ui.hidden = h.filter((x) => x !== k); else if (!h.includes(k)) h.push(k);
     } else if (t.id === 'stLang') draft.ui.lang = t.value;
+    else if (t.id === 'stPrefSel') draft.ui.preferSelection = t.checked;
     else if (t.id === 'stStatus') draft.ui.defaults.status = t.value;
     else if (t.id === 'stGroup') draft.ui.defaults.group = t.checked ? 'project' : '';
     else if (t.id === 'stStar') draft.ui.defaults.starredOnly = t.checked;
@@ -196,7 +202,7 @@
     ]);
   }
   function helpWorkspace() {
-    return hs('workspace', 'shortcuts', 3) + hs('workspace', 'newpane', 2) + hs('workspace', 'cli', 2);
+    return hs('workspace', 'shortcuts', 3) + hs('workspace', 'mouse', 3) + hs('workspace', 'newpane', 2) + hs('workspace', 'cli', 2);
   }
   function openHelp() {
     if (hdlg.open || document.querySelector('dialog[open]')) return;

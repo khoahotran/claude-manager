@@ -88,6 +88,9 @@ pub struct UiSettings {
     /// UI language: "vi" (default) or "en"; missing in older files.
     #[serde(default = "d_lang")]
     pub lang: String,
+    /// Plain drag selects text in terminal panes even when the program enabled mouse tracking; missing in older files.
+    #[serde(default, rename = "preferSelection")]
+    pub prefer_selection: bool,
 }
 fn d_lang() -> String {
     "vi".into()
@@ -97,7 +100,13 @@ fn d_mode() -> String {
 }
 impl Default for UiSettings {
     fn default() -> Self {
-        UiSettings { mode: d_mode(), hidden: vec![], defaults: UiDefaults::default(), lang: d_lang() }
+        UiSettings {
+            mode: d_mode(),
+            hidden: vec![],
+            defaults: UiDefaults::default(),
+            lang: d_lang(),
+            prefer_selection: false,
+        }
     }
 }
 
@@ -557,6 +566,11 @@ mod tests {
         assert!(en.validate().is_ok());
         let bad: UiSettings = serde_json::from_str(r#"{"lang":"fr"}"#).unwrap();
         assert!(bad.validate().is_err());
+        assert!(!u.prefer_selection);
+        let ps: UiSettings = serde_json::from_str(r#"{"preferSelection":true}"#).unwrap();
+        assert!(ps.validate().is_ok() && ps.prefer_selection);
+        assert!(serde_json::to_string(&ps).unwrap().contains(r#""preferSelection":true"#));
+        assert!(serde_json::from_str::<UiSettings>(r#"{"preferSelection":"yes"}"#).is_err());
     }
 
     #[test]

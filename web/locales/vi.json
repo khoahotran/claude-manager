@@ -660,7 +660,10 @@
     "defaults_status": "Trạng thái",
     "defaults_group": "Nhóm theo project",
     "defaults_starred": "Chỉ session đã star",
-    "defaults_hint": "Áp dụng khi lưu (thay cho bộ lọc đã nhớ lần trước)."
+    "defaults_hint": "Áp dụng khi lưu (thay cho bộ lọc đã nhớ lần trước).",
+    "selection_title": "Chọn chữ",
+    "prefer_selection": "Luôn ưu tiên chọn chữ",
+    "prefer_selection_hint": "Kéo chuột thường vẫn chọn chữ khi Claude bật chế độ bắt chuột (thay cho Shift + kéo). Áp dụng ngay."
   },
   "help": {
     "title": "Trợ giúp",
@@ -705,6 +708,10 @@
       "shortcuts_1": "Nhấp đúp tiêu đề pane: phóng to / thu nhỏ.",
       "shortcuts_2": "<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>mũi tên</kbd>: chuyển pane (<kbd>↑</kbd> ở hàng trên: ra thanh công cụ).",
       "shortcuts_3": "<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> hoặc <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd>: pane mới.",
+      "mouse_title": "Chuột và clipboard",
+      "mouse_1": "<kbd>Shift</kbd> + kéo chuột để chọn chữ khi Claude bắt chuột.",
+      "mouse_2": "Chuột phải: copy nếu đang chọn chữ, dán nếu không.",
+      "mouse_3": "<kbd>Ctrl</kbd>+<kbd>C</kbd> khi đang chọn chữ = copy.",
       "newpane_title": "Pane mới",
       "newpane_1": "Chọn nguồn, thư mục, và (tuỳ chọn) session để tiếp tục. Có thể chọn <b>Model</b> và <b>Effort</b>; để trống là dùng mặc định của Claude. Lựa chọn lần trước được nhớ.",
       "newpane_2": "Nút <b>&lt;/&gt;</b> trên tiêu đề pane (và trong chi tiết session) mở thư mục đó bằng VS Code.",
@@ -792,6 +799,7 @@
   "toast": {
     "copied": "Đã copy",
     "copy_failed": "Không copy được (trình duyệt chặn clipboard)",
+    "paste_failed": "Không dán được (trình duyệt chặn clipboard)",
     "header_rescanning": "Đang quét lại…",
     "sessions_action_result": "{ok}/{n} thành công",
     "sessions_action_result_error": "{ok}/{n} thành công · lỗi: {error}",

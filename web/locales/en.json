@@ -660,7 +660,10 @@
     "defaults_status": "Status",
     "defaults_group": "Group by project",
     "defaults_starred": "Starred sessions only",
-    "defaults_hint": "Applied on save (replaces the filters remembered last time)."
+    "defaults_hint": "Applied on save (replaces the filters remembered last time).",
+    "selection_title": "Text selection",
+    "prefer_selection": "Always prefer text selection",
+    "prefer_selection_hint": "Plain mouse drag selects text even when Claude turns on mouse tracking (instead of Shift + drag). Applies immediately."
   },
   "help": {
     "title": "Help",
@@ -705,6 +708,10 @@
       "shortcuts_1": "Double-click a pane title: maximize / restore.",
       "shortcuts_2": "<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>arrow</kbd>: switch pane (<kbd>↑</kbd> on the top row: move to the toolbar).",
       "shortcuts_3": "<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> or <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd>: new pane.",
+      "mouse_title": "Mouse and clipboard",
+      "mouse_1": "<kbd>Shift</kbd> + drag to select text when Claude captures the mouse.",
+      "mouse_2": "Right-click: copy if text is selected, paste otherwise.",
+      "mouse_3": "<kbd>Ctrl</kbd>+<kbd>C</kbd> while text is selected = copy.",
       "newpane_title": "New pane",
       "newpane_1": "Choose a source, a folder and (optionally) a session to resume. You can pick a <b>Model</b> and <b>Effort</b>; leave them empty to use Claude's defaults. Your last choices are remembered.",
       "newpane_2": "The <b>&lt;/&gt;</b> button on the pane title (and in the session details) opens that folder in VS Code.",
@@ -792,6 +799,7 @@
   "toast": {
     "copied": "Copied",
     "copy_failed": "Couldn't copy (clipboard blocked by the browser)",
+    "paste_failed": "Couldn't paste (clipboard blocked by the browser)",
     "header_rescanning": "Rescanning…",
     "sessions_action_result": "{ok}/{n} succeeded",
     "sessions_action_result_error": "{ok}/{n} succeeded · error: {error}",
