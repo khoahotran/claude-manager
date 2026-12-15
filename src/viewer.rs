@@ -2101,6 +2101,7 @@ mod tests {
             app_dir: appdir.clone(),
             index: crate::index::Index::new(cfg.clone(), appdir),
             terms: crate::term::TermManager::new(cfg),
+            status: crate::status::StatusStore::new(),
         };
         st.index.start_scan();
         let t = std::time::Instant::now();

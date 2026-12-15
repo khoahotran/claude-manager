@@ -189,29 +189,35 @@
   <ul id="sList" role="listbox" data-i18n-aria-label="search.results_label"></ul>
 </dialog>
 
-<dialog id="newPaneDlg" aria-labelledby="npTitle">
+<dialog id="newPaneDlg" class="np" aria-labelledby="npTitle">
   <form id="npForm" autocomplete="off" novalidate>
     <h2 id="npTitle" data-i18n="workspace.dlg_title">Pane mới</h2>
-    <div class="field">
-      <label for="npSource" data-i18n="workspace.dlg_source">Nguồn</label>
-      <select id="npSource"></select>
-    </div>
-    <div class="field">
-      <label for="npCwd" data-i18n="workspace.dlg_cwd">Thư mục</label>
-      <div class="combo">
-        <input type="text" id="npCwd" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="npList" spellcheck="false" autocapitalize="off" data-i18n-placeholder="workspace.dlg_cwd_ph">
-        <ul id="npList" role="listbox" data-i18n-aria-label="workspace.dlg_cwd_list_label" hidden></ul>
+    <div class="np-body">
+      <div class="np-grid">
+        <div class="field np-source">
+          <label for="npSource" data-i18n="workspace.dlg_source">Nguồn</label>
+          <select id="npSource"></select>
+        </div>
+        <div class="field np-cwd">
+          <label for="npCwd" data-i18n="workspace.dlg_cwd">Thư mục</label>
+          <div class="combo">
+            <input type="text" id="npCwd" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="npList" spellcheck="false" autocapitalize="off" data-i18n-placeholder="workspace.dlg_cwd_ph">
+            <ul id="npList" role="listbox" data-i18n-aria-label="workspace.dlg_cwd_list_label" hidden></ul>
+          </div>
+          <span class="hint" id="npCwdHint" data-i18n="workspace.dlg_cwd_hint">Thư mục phải tồn tại trong nguồn đã chọn (đường dẫn Windows hoặc Linux tuỳ nguồn).</span>
+        </div>
+        <div class="field np-resume">
+          <label for="npResume" data-i18n="workspace.dlg_resume">Tiếp tục session (tuỳ chọn)</label>
+          <select id="npResume"></select>
+          <span class="hint" id="npResumeHint"></span>
+        </div>
+        <div class="field"><label for="npModel" data-i18n="workspace.dlg_model">Model</label><select id="npModel"></select></div>
+        <div class="field"><label for="npEffort" data-i18n="workspace.dlg_effort">Effort</label><select id="npEffort"></select></div>
       </div>
-      <span class="hint" id="npCwdHint" data-i18n="workspace.dlg_cwd_hint">Thư mục phải tồn tại trong nguồn đã chọn (đường dẫn Windows hoặc Linux tuỳ nguồn).</span>
-    </div>
-    <div class="field">
-      <label for="npResume" data-i18n="workspace.dlg_resume">Tiếp tục session (tuỳ chọn)</label>
-      <select id="npResume"></select>
-      <span class="hint" id="npResumeHint"></span>
-    </div>
-    <div class="field-row">
-      <div class="field"><label for="npModel" data-i18n="workspace.dlg_model">Model</label><select id="npModel"></select></div>
-      <div class="field"><label for="npEffort" data-i18n="workspace.dlg_effort">Effort</label><select id="npEffort"></select></div>
+      <label class="np-remote" for="npRemote">
+        <span class="np-remote-tx"><b data-i18n="workspace.dlg_remote">Remote Control</b><small data-i18n="workspace.dlg_remote_hint">Điều khiển session này từ điện thoại.</small></span>
+        <input type="checkbox" id="npRemote" class="switch" role="switch">
+      </label>
     </div>
     <p class="form-err" id="npErr" role="alert" hidden></p>
     <div class="dlg-actions">
@@ -233,7 +239,7 @@
   </form>
 </dialog>
 
-<dialog id="settingsDlg" class="lg" aria-labelledby="stTitle">
+<dialog id="settingsDlg" class="lg st" aria-labelledby="stTitle">
   <form id="stForm" autocomplete="off" novalidate>
     <h2 id="stTitle" data-i18n="settings.title">Cài đặt</h2>
     <div class="dlg-body" id="stBody"></div>
@@ -270,7 +276,7 @@
 <script>
 /* Load the locale first (no flash of the wrong language), then the app scripts in order. */
 (function () {
-  var files = ['vendor/xterm.js', 'vendor/addon-fit.js', 'app.js', 'settings.js', 'usage.js', 'workspace.js', 'viewer.js', 'search.js', 'inventory.js'];
+  var files = ['vendor/xterm.js', 'vendor/addon-fit.js', 'app.js', 'status.js', 'settings.js', 'usage.js', 'workspace.js', 'viewer.js', 'search.js', 'inventory.js'];
   function go() {
     files.forEach(function (f) { var s = document.createElement('script'); s.src = f; s.async = false; document.body.appendChild(s); });
   }

@@ -1057,6 +1057,7 @@ impl Index {
             hook_failures: d.hook_failures,
             hook_names: d.hook_names.iter().map(|h| h.0.clone()).collect(),
             subagent_cost_usd: usage::subagent_cost(d, r.subs.iter().map(|(_, s)| &**s), pricing),
+            agent_status: "unknown".to_string(),
         }
     }
 

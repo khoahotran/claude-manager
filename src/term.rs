@@ -66,6 +66,8 @@ pub struct TermInfo {
     pub title: String,
     pub alive: bool,
     pub created_ms: u64,
+    /// M3: hook status of the newest session started in this pane ("unknown" without hook data)
+    pub agent_status: String,
 }
 
 #[derive(Debug)]
@@ -148,6 +150,7 @@ impl Term {
             title: self.title.clone(),
             alive: self.alive(),
             created_ms: self.created_ms,
+            agent_status: "unknown".to_string(),
         }
     }
 
@@ -466,10 +469,25 @@ fn new_id() -> String {
     hex::encode(b)
 }
 
+/// `CM_PANE_ID` ties a new Claude session to its pane before its transcript exists (the hook writes it into the
+/// spool). wsl.exe only forwards variables listed in `WSLENV`, so the name is appended there too.
+pub fn pane_env(id: &str, wslenv: Option<&str>) -> Vec<(&'static str, String)> {
+    let wslenv = match wslenv.filter(|w| !w.is_empty()) {
+        Some(w) if w.split(':').any(|x| x.split('/').next() == Some("CM_PANE_ID")) => w.to_string(),
+        Some(w) => format!("{w}:CM_PANE_ID"),
+        None => "CM_PANE_ID".to_string(),
+    };
+    vec![("CM_PANE_ID", id.to_string()), ("WSLENV", wslenv)]
+}
+
 fn spawn(spec: &SpawnSpec, source: &str, cwd: &str, cols: u16, rows: u16) -> Result<Arc<Term>, TermError> {
     let se = |e: anyhow::Error| TermError::Spawn(e.to_string());
     let pair = native_pty_system().openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 }).map_err(se)?;
+    let id = new_id();
     let mut cmd = CommandBuilder::from_argv(spec.argv.clone());
+    for (k, v) in pane_env(&id, std::env::var("WSLENV").ok().as_deref()) {
+        cmd.env(k, v);
+    }
     if let Some(d) = &spec.cwd {
         cmd.cwd(d);
     }
@@ -493,7 +511,7 @@ fn spawn(spec: &SpawnSpec, source: &str, cwd: &str, cols: u16, rows: u16) -> Res
     let (in_tx, in_rx) = mpsc::channel::<Vec<u8>>(256);
     let (tx, _) = broadcast::channel(BROADCAST_CAP);
     let term = Arc::new(Term {
-        id: new_id(),
+        id,
         source: source.to_string(),
         cwd: cwd.to_string(),
         title: spec.title.clone(),
@@ -1255,5 +1273,27 @@ mod tests {
         let big: Vec<u8> = (0..SCROLLBACK_BYTES + 5).map(|i| (i % 251) as u8).collect();
         push_ring(&mut ring, &big);
         assert_eq!(ring.iter().copied().collect::<Vec<u8>>(), big[5..]);
+    }
+
+    #[test]
+    fn pane_env_appends_to_wslenv() {
+        assert_eq!(pane_env("ab", None), vec![("CM_PANE_ID", "ab".into()), ("WSLENV", "CM_PANE_ID".into())]);
+        assert_eq!(pane_env("ab", Some("X/p"))[1].1, "X/p:CM_PANE_ID");
+        assert_eq!(pane_env("ab", Some("A:CM_PANE_ID/u"))[1].1, "A:CM_PANE_ID/u", "already listed");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn pane_gets_its_id_in_the_environment() {
+        let spec = SpawnSpec {
+            argv: vec!["/bin/sh".into(), "-c".into(), "printf 'id=%s;' \"$CM_PANE_ID\"".into()],
+            cwd: None,
+            title: "t".into(),
+        };
+        let t = spawn(&spec, "S", "/", 80, 24).unwrap();
+        wait_until(Duration::from_secs(10), || !t.alive() && t.reader_done.load(Ordering::SeqCst));
+        let out = String::from_utf8_lossy(&t.attach().replay).into_owned();
+        assert!(out.contains(&format!("id={};", t.id)), "{out}");
+        assert_eq!(t.info().agent_status, "unknown");
     }
 }

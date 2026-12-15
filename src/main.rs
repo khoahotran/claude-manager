@@ -1,8 +1,10 @@
 mod api;
 mod config;
+mod hooks;
 mod index;
 mod inventory;
 mod meta;
+mod notify;
 mod parse;
 mod pricing;
 mod search;
@@ -10,6 +12,7 @@ mod security;
 mod settings;
 mod speckit;
 mod state;
+mod status;
 mod term;
 mod usage;
 mod viewer;
@@ -32,8 +35,16 @@ fn app_dir() -> PathBuf {
     std::env::current_exe().ok().and_then(|p| p.parent().map(|p| p.to_path_buf())).unwrap_or_else(|| PathBuf::from("."))
 }
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
+fn main() -> anyhow::Result<()> {
+    // `claude-manager hook` runs synchronously inside every Claude Code hook: decide before any runtime or
+    // logging is set up so it stays fast.
+    if std::env::args().nth(1).as_deref() == Some("hook") {
+        hooks::run_hook();
+    }
+    tokio::runtime::Builder::new_multi_thread().enable_all().build()?.block_on(serve())
+}
+
+async fn serve() -> anyhow::Result<()> {
     tracing_subscriber::fmt().with_env_filter(tracing_subscriber::EnvFilter::from_default_env()).init();
     let args: Vec<String> = std::env::args().collect();
     let no_open = args.iter().any(|a| a == "--no-open");
@@ -81,13 +92,16 @@ async fn main() -> anyhow::Result<()> {
         app_dir: app_dir.clone(),
         index: index::Index::new(cfg.clone(), app_dir.clone()),
         terms: term::TermManager::new(cfg.clone()),
+        status: status::StatusStore::new(),
     };
     state.index.start_scan();
     watch::spawn(state.index.clone());
     let _search = search::start(&state); // background full-text indexer (idempotent)
+    status::spawn(&state); // hook spool poller (1 s) + phone notifications
 
     let app = Router::new()
         .merge(api::router())
+        .merge(status::router())
         .merge(settings::router())
         .merge(search::router())
         .merge(inventory::router())

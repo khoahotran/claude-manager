@@ -322,6 +322,16 @@
   };
 
   const sorter = () => { const f = val[sort.key] || val.last; return (a, b) => (f(a) > f(b) ? 1 : f(a) < f(b) ? -1 : 0) * sort.dir; };
+  /** Agent status badge for a row. Summary.status already means active/archived/trashed, so the agent value is taken from
+      agentStatus, or from status only if it is one of the agent values; otherwise from the /api/status map. "unknown" shows once hook data exists. */
+  function agentBadge(s) {
+    const A = CM.agentStatus;
+    if (!A) return '';
+    const st = A.norm(s.agentStatus) || A.norm(s.status) || A.get(s.sessionId);
+    return st && (st !== 'unknown' || A.active()) ? A.badge(st) : '';
+  }
+  document.addEventListener('cm:status', () => { if (DATA && DATA.sessions.length) render(); });
+
   function render() {
     const rows = filtered();
     rows.sort(sorter());
@@ -360,7 +370,7 @@
     }).join('') + '</tr>';
     const cell = {
       star: (s) => `<td class="star">${META_OK ? `<button type="button" class="ibtn star${s.starred ? ' on' : ''}" data-star="1" aria-pressed="${s.starred}" aria-label="${esc(T('sessions.star_row', { title: s.title }))}" title="${esc(T('sessions.star'))}">${s.starred ? '★' : '☆'}</button>` : (s.starred ? '<span class="starmark">★</span>' : '')}</td>`,
-      title: (s) => `<td class="title" title="${esc(s.title)}">${s.liveState === 'running' ? `<span class="live-dot" title="${esc(T('sessions.live_tip'))}"></span> ` : ''}${esc(s.title)}${s.titlePending ? ` <span class="muted" title="${esc(T('sessions.title_pending_tip'))}">${esc(T('sessions.title_pending'))}</span>` : ''}${s.hookFailures ? ` <span class="badge trashed" style="background:#c62828;color:#fff;border-color:#c62828" title="${esc(T('sessions.hook_failures_tip', { n: s.hookFailures, names: (s.hookNames || []).join(', ') }))}">${esc(T('sessions.hook_badge', { n: s.hookFailures }))}</span>` : ''}${s.continuesFrom ? ` <span class="cont" title="${esc(T('sessions.continues_from_tip'))}">↩</span>` : ''}${s.continuedBy ? ` <span class="cont" title="${esc(T('sessions.continued_by_tip'))}">↪</span>` : ''}</td>`,
+      title: (s) => `<td class="title" title="${esc(s.title)}">${agentBadge(s) ? agentBadge(s) + ' ' : s.liveState === 'running' ? `<span class="live-dot" title="${esc(T('sessions.live_tip'))}"></span> ` : ''}${esc(s.title)}${s.titlePending ? ` <span class="muted" title="${esc(T('sessions.title_pending_tip'))}">${esc(T('sessions.title_pending'))}</span>` : ''}${s.hookFailures ? ` <span class="badge trashed" style="background:#c62828;color:#fff;border-color:#c62828" title="${esc(T('sessions.hook_failures_tip', { n: s.hookFailures, names: (s.hookNames || []).join(', ') }))}">${esc(T('sessions.hook_badge', { n: s.hookFailures }))}</span>` : ''}${s.continuesFrom ? ` <span class="cont" title="${esc(T('sessions.continues_from_tip'))}">↩</span>` : ''}${s.continuedBy ? ` <span class="cont" title="${esc(T('sessions.continued_by_tip'))}">↪</span>` : ''}</td>`,
       tags: (s) => `<td class="tagcell">${s.tags.map((t) => `<span class="tag">#${esc(t)}</span>`).join('')}</td>`,
       proj: (s) => `<td class="proj muted" title="${esc(projLabel(s))}">&lrm;${esc(projLabel(s))}&lrm;</td>`,
       source: (s) => `<td><span class="badge ${srcClass(s.source)}">${esc(s.source)}</span></td>`,
@@ -840,6 +850,7 @@
     const changed = gen !== null && c.gen !== gen;
     gen = c.gen;
     if (changed) {
+      document.dispatchEvent(new CustomEvent('cm:changed'));
       await load();
       if (CM.viewer && CM.viewer.isActive()) CM.viewer.refresh();
     }

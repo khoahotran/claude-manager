@@ -86,7 +86,7 @@
   function newPane(spec) {
     const pane = {
       key: spec.key || uid(), termId: spec.termId || null,
-      source: spec.source, cwd: spec.cwd, resume: spec.resume || null, model: spec.model || '', effort: spec.effort || '', title: spec.title || '',
+      source: spec.source, cwd: spec.cwd, resume: spec.resume || null, model: spec.model || '', effort: spec.effort || '', remote: !!spec.remote, title: spec.title || '',
       state: spec.state || 'connecting', exitInfo: '', error: '', oscTitle: '',
       ws: null, retry: 0, retryTimer: 0, resizeTimer: 0, lastSent: null, hadData: false,
       opened: false, ro: null, fitRaf: 0, titleRaf: 0, mxShown: null, closing: false, restarting: false, wantFocus: false,
@@ -105,7 +105,7 @@
     root.dataset.key = pane.key;
     root.setAttribute('role', 'group');
     root.innerHTML = `<div class="pane-hd">
-        <span class="dot" role="img"></span><span class="badge"></span>
+        <span class="dot" role="img"></span><span class="badge"></span><span class="pane-agent"></span>
         <span class="pane-folder"></span><span class="pane-title"></span>
         <button type="button" class="ibtn" data-act="editor" title="${esc(T('workspace.pane_editor_tip'))}" aria-label="${esc(T('workspace.pane_editor'))}">${ICON.code}</button>
         <button type="button" class="ibtn" data-act="restart" title="${esc(T('workspace.pane_restart'))}" aria-label="${esc(T('workspace.pane_restart'))}">${ICON.restart}</button>
@@ -114,7 +114,7 @@
       </div>
       <div class="pane-body"><div class="xterm-host"></div><div class="pane-overlay" hidden></div></div>`;
     pane.el = {
-      root, hd: $('.pane-hd', root), dot: $('.dot', root), badge: $('.badge', root), folder: $('.pane-folder', root),
+      root, hd: $('.pane-hd', root), dot: $('.dot', root), badge: $('.badge', root), agent: $('.pane-agent', root), folder: $('.pane-folder', root),
       title: $('.pane-title', root), host: $('.xterm-host', root), overlay: $('.pane-overlay', root), btnMax: $('[data-act=max]', root),
     };
     installMouseHandlers(pane);
@@ -283,6 +283,8 @@
     e.dot.title = label;
     e.badge.className = 'badge ' + CM.srcClass(pane.source);
     e.badge.textContent = pane.source;
+    const ag = CM.agentStatus ? (CM.agentStatus.forPane(pane.termId) || CM.agentStatus.norm(pane.termStatus)) : '';
+    e.agent.innerHTML = ag && (ag !== 'unknown' || CM.agentStatus.active()) ? CM.agentStatus.badge(ag) : '';
     e.folder.textContent = name;
     const showSub = sub && sub.trim().toLowerCase() !== name.toLowerCase();   // the server title is often just the folder name again
     e.title.textContent = showSub ? sub : '';
@@ -812,7 +814,7 @@
     const r = await api('/api/term', { quiet: true });
     const a = Array.isArray(r) ? r : (r && (r.terminals || r.items)) || [];
     return a.filter((t) => t && t.id != null).map((t) => ({
-      id: String(t.id), source: t.source || '', cwd: t.cwd || '', title: t.title || '', alive: t.alive !== false, createdMs: t.createdMs || 0,
+      id: String(t.id), status: t.status, source: t.source || '', cwd: t.cwd || '', title: t.title || '', alive: t.alive !== false, createdMs: t.createdMs || 0,
     }));
   }
 
@@ -821,6 +823,7 @@
     if (spec.resume) body.resume = spec.resume;
     if (spec.model) body.model = spec.model;
     if (spec.effort) body.effort = spec.effort;
+    if (spec.remote) body.args = ['--remote-control'];
     let r;
     try { r = await api('/api/term', { method: 'POST', body, quiet: true }); }
     catch (e) {
@@ -842,7 +845,7 @@
     }
     const info = await spawnTerm(spec, estimateDims());
     const pane = newPane({
-      source: spec.source, cwd: spec.cwd, resume: spec.resume, model: spec.model, effort: spec.effort, title: spec.title || info.title, termId: info.id,
+      source: spec.source, cwd: spec.cwd, resume: spec.resume, model: spec.model, effort: spec.effort, remote: spec.remote, title: spec.title || info.title, termId: info.id,
       state: 'connecting', freshUntil: Date.now() + FRESH_MS,
     });
     const old = S.focus;
@@ -922,7 +925,7 @@
     pane.oscTitle = '';
     pane.retry = 0;
     try {
-      const info = await spawnTerm({ source: pane.source, cwd: pane.cwd, resume: pane.resume, model: pane.model, effort: pane.effort }, paneDims(pane) || estimateDims());
+      const info = await spawnTerm({ source: pane.source, cwd: pane.cwd, resume: pane.resume, model: pane.model, effort: pane.effort, remote: pane.remote }, paneDims(pane) || estimateDims());
       if (pane.closing) { api('/api/term/' + encodeURIComponent(info.id), { method: 'DELETE', quiet: true }).catch(() => {}); return; }
       pane.termId = info.id;
       pane.freshUntil = Date.now() + FRESH_MS;
@@ -1020,7 +1023,7 @@
   }
   function setBusy(b) {
     dlg.busy = b;
-    for (const e of [dlg.source, dlg.cwd, dlg.ok, dlg.model, dlg.effort]) e.disabled = b;
+    for (const e of [dlg.source, dlg.cwd, dlg.ok, dlg.model, dlg.effort, dlg.remote]) e.disabled = b;
     dlg.resume.disabled = b || dlg.resume.options.length < 2;
     dlg.ok.textContent = b ? T('workspace.dlg_busy') : T('workspace.dlg_ok');
   }
@@ -1136,6 +1139,7 @@
     dlg.cwd.value = prefill.cwd || store.get('cm-last-cwd') || '';
     fillOpts(dlg.model, T('workspace.dlg_default'), CM.settings.models(), prefill.model || store.get('cm-last-model'));
     fillOpts(dlg.effort, T('workspace.dlg_default'), CM.settings.efforts(), prefill.effort || store.get('cm-last-effort'));
+    dlg.remote.checked = store.get('cm-last-remote') === '1';
     showErr(prefill.error || '');
     closeList();
     refreshResume(prefill.resume || '');
@@ -1149,7 +1153,7 @@
   async function submitDialog(e) {
     e.preventDefault();
     if (dlg.busy) return;
-    const spec = { source: dlg.source.value, cwd: dlg.cwd.value.trim(), resume: dlg.resume.value || null, model: dlg.model.value, effort: dlg.effort.value };
+    const spec = { source: dlg.source.value, cwd: dlg.cwd.value.trim(), resume: dlg.resume.value || null, model: dlg.model.value, effort: dlg.effort.value, remote: dlg.remote.checked };
     if (!spec.source) { showErr(T('workspace.dlg_err_no_source')); return; }
     if (!spec.cwd) { showErr(T('workspace.dlg_err_no_cwd')); dlg.cwd.focus(); return; }
     closeList();
@@ -1165,6 +1169,7 @@
       store.set('cm-last-cwd', spec.cwd);
       store.set('cm-last-model', spec.model || '');
       store.set('cm-last-effort', spec.effort || '');
+      store.set('cm-last-remote', spec.remote ? '1' : '0');
       dlg.el.close();
     } catch (err) {
       showErr(err.message || String(err));
@@ -1233,10 +1238,11 @@
   function init() {
     els.grid = $('#wsGrid'); els.strip = $('#wsStrip'); els.layouts = $('#wsLayouts'); els.sum = $('#wsSum'); els.badge = $('#wsBadge');
     Object.assign(dlg, {
-      el: $('#newPaneDlg'), form: $('#npForm'), source: $('#npSource'), cwd: $('#npCwd'), list: $('#npList'), resume: $('#npResume'), model: $('#npModel'), effort: $('#npEffort'),
+      el: $('#newPaneDlg'), form: $('#npForm'), source: $('#npSource'), cwd: $('#npCwd'), list: $('#npList'), resume: $('#npResume'), model: $('#npModel'), effort: $('#npEffort'), remote: $('#npRemote'),
       resumeHint: $('#npResumeHint'), err: $('#npErr'), ok: $('#npOk'), cancel: $('#npCancel'), busy: false,
     });
     S.readyP = Promise.resolve();
+    document.addEventListener('cm:status', () => { for (const p of S.panes) renderHeader(p); });
     CM.workspace = { openSession, newPane: openNewPane, liveCount: () => S.panes.filter(isAlive).length, panes: () => S.panes.slice() };
 
     if (typeof Terminal === 'undefined' || !window.FitAddon) {

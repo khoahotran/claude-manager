@@ -3,6 +3,8 @@
 //! - GET  /api/settings -> `{sources:[{name,dir,distro?,claude?}], ui:{mode,hidden,defaults}, models:[..], efforts:[..]}`
 //! - PUT  /api/settings `{ui?, sources?}` (token + JSON via the guard): `ui` -> `<app_dir>/ui.json`, `sources` ->
 //!   `config.json` (each `dir` must contain `projects/`; 1..=10 sources) and a live rescan; returns the GET shape.
+//! - M3: GET also returns `notify:{enabled,channel,server,topic,token,tokenSet,events:{done,waiting,failed},desktop}`
+//!   (`token` is `"********"` or null, never the stored value); PUT `{notify?}` is a patch, see `notify::NotifyPatch`.
 //! - POST /api/open-editor `{id?|source+cwd}` -> starts VS Code (argv only, never a shell string).
 //!
 //! `models`: models seen in the data, strongest first (family opus > sonnet > haiku > other, newer version first).
@@ -135,7 +137,7 @@ impl UiSettings {
     }
 }
 
-fn load_ui(app_dir: &Path) -> UiSettings {
+pub fn load_ui(app_dir: &Path) -> UiSettings {
     std::fs::read(app_dir.join(UI_FILE))
         .ok()
         .and_then(|b| serde_json::from_slice::<UiSettings>(&b).ok())
@@ -283,6 +285,7 @@ fn settings_resp(st: &AppState) -> Response {
             "ui": load_ui(&st.app_dir),
             "models": data_models(st),
             "efforts": st.terms.claude_help().efforts,
+            "notify": crate::notify::load(&st.app_dir).masked(),
         }),
     )
 }
@@ -298,6 +301,8 @@ struct PutBody {
     ui: Option<UiSettings>,
     #[serde(default)]
     sources: Option<Vec<Source>>,
+    #[serde(default)]
+    notify: Option<crate::notify::NotifyPatch>,
 }
 
 async fn put_settings(State(st): State<AppState>, body: Bytes) -> Response {
@@ -327,6 +332,21 @@ async fn put_settings(State(st): State<AppState>, body: Bytes) -> Response {
         if let Some(v) = &new_sources {
             if let Err(e) = validate_sources(v) {
                 return err(StatusCode::BAD_REQUEST, &e);
+            }
+        }
+        let notify = match b.notify {
+            Some(p) => {
+                let mut n = crate::notify::load(&st.app_dir);
+                if let Err(e) = n.apply(p) {
+                    return err(StatusCode::BAD_REQUEST, &e);
+                }
+                Some(n)
+            }
+            None => None,
+        };
+        if let Some(n) = &notify {
+            if let Err(e) = crate::notify::save(&st.app_dir, n) {
+                return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("cannot write notify.json: {e}"));
             }
         }
         if let Some(ui) = &b.ui {

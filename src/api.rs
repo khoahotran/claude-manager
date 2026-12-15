@@ -229,10 +229,11 @@ struct Counts {
 
 async fn sessions(State(st): State<AppState>) -> Response {
     blocking(move || {
-        let (scan, sessions) = st.index.snapshot();
+        let (scan, mut sessions) = st.index.snapshot();
         let sources = st.index.cfg().sources.iter().map(|s| s.name.clone()).collect();
         let mut counts = Counts::default();
-        for s in &sessions {
+        for s in &mut sessions {
+            s.agent_status = st.status.name_of(&s.source, &s.session_id).to_string();
             match s.status.as_str() {
                 "active" => counts.active += 1,
                 "archived" => counts.archived += 1,
@@ -397,6 +398,7 @@ mod tests {
             app_dir: app.clone(),
             index: crate::index::Index::new(cfg.clone(), app.clone()),
             terms: crate::term::TermManager::new(cfg),
+            status: crate::status::StatusStore::new(),
         };
         st.index.start_scan();
         let t = std::time::Instant::now();

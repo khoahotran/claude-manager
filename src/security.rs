@@ -255,6 +255,7 @@ mod tests {
             app_dir: std::env::temp_dir(),
             index: crate::index::Index::new(cfg.clone(), std::env::temp_dir()),
             terms: crate::term::TermManager::new(cfg),
+            status: crate::status::StatusStore::new(),
         }
     }
 

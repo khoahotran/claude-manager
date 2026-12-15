@@ -27,6 +27,9 @@ Every route passes through `security::guard` (Host / Origin / token checks). Des
 | `vscode.rs` | Find the `.code-workspace` a session belongs to | - |
 | `inventory.rs` | Read-only scan of skills / plugins / MCP names / hooks / CLAUDE.md (secrets redacted) | `/api/inventory` |
 | `speckit.rs` | spec-kit progress per repo / worktree / feature plus linked session cost | `/api/speckit` |
+| `status.rs` | M3: 1 s tail of the hook spools (`cm-events.jsonl`), agent status state machine, `agentStatus` source | `/api/status`, `/api/hooks/status`, `/api/hooks/install`, `/api/hooks/uninstall`, `/api/notify/test` |
+| `notify.rs` | M3: notify settings (`notify.json`, token masked), fixed push templates, 30 s throttle, ntfy channel (ureq) | (via `status.rs`, `settings.rs`) |
+| `hooks.rs` | M3: install/uninstall claude-manager hooks in a source's `settings.json` (backup, order kept, atomic); `claude-manager hook` CLI | (via `status.rs`) |
 
 Ported MIT code is attributed in [`../THIRD-PARTY.md`](../THIRD-PARTY.md). Tests are inline `#[cfg(test)]` modules
 (see [`../tests/README.md`](../tests/README.md)).

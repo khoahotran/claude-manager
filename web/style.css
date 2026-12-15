@@ -55,7 +55,7 @@ button.primary:hover:not(:disabled){background:var(--accent);filter:brightness(1
 button.danger{color:var(--danger);border-color:var(--danger)}
 button.ghost{background:transparent;border-color:transparent;color:var(--muted)}
 button.ghost:hover:not(:disabled){background:var(--panel2);color:var(--text)}
-select,input[type=search],input[type=text]{background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:6px 10px;min-width:0}
+select,input[type=search],input[type=text],input[type=password]{background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:6px 10px;min-width:0}
 input[type=search]{flex:1 1 260px;min-width:200px}
 .bar select{max-width:min(280px,100%);text-overflow:ellipsis}
 input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent);vertical-align:middle}
@@ -576,10 +576,7 @@ td.mcell{max-width:280px;overflow:hidden;text-overflow:ellipsis}
 .chk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:4px 12px}
 .chk{display:flex;align-items:center;gap:6px}
 .def-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
-.src-row{display:grid;grid-template-columns:130px 1fr 150px auto;gap:8px;align-items:end;margin-bottom:8px;padding:8px;border:1px solid var(--line);border-radius:8px}
-.src-row label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted);min-width:0}
-.src-row input{width:100%}
-@media (max-width:700px){.src-row{grid-template-columns:1fr 1fr}.src-row .wide{grid-column:1/-1}.field-row{grid-template-columns:1fr}}
+@media (max-width:700px){.field-row{grid-template-columns:1fr}}
 .help-wrap{padding:16px 20px;display:flex;flex-direction:column;gap:10px;max-height:calc(100dvh - 26px)}
 .help-hd{display:flex;align-items:center;justify-content:space-between}
 .help-list{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:13px}
@@ -623,3 +620,93 @@ td.mcell{white-space:nowrap}
 #tab-inventory .chev{width:14px;color:var(--muted)}
 #tab-inventory .env-b{padding:4px 14px 14px}
 #tab-inventory .env-b h4{margin:14px 0 6px}
+
+/* agent status badges (M3) */
+.badge.agent-st{font-weight:600}
+.badge.st-running{color:var(--c2);border-color:var(--c2);background:color-mix(in srgb,var(--c2) 10%,transparent)}
+.badge.st-waiting{color:var(--warn-fg);border-color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
+.badge.st-done{color:var(--ok);border-color:var(--ok);background:color-mix(in srgb,var(--ok) 10%,transparent)}
+.badge.st-failed{color:var(--danger);border-color:var(--danger);background:color-mix(in srgb,var(--danger) 10%,transparent)}
+.badge.st-idle,.badge.st-unknown{color:var(--muted);border-color:var(--line2)}
+.pane-agent:empty{display:none}
+.pane-agent .badge{flex:none}
+.td-title .agent-st,td.title .agent-st{vertical-align:middle}
+.nt-links code{word-break:break-all}
+.nt-h{margin:8px 0 0;font-size:13px}
+.hook-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px}
+.hook-row button{margin-left:auto}
+
+/* Settings dialog: left section nav + scrolling panel, sticky Save/Cancel (the form has a fixed height so tabs do not jump) */
+dialog.st{max-width:900px}
+dialog.st form{height:min(700px,calc(100dvh - 24px));max-height:none;gap:12px}
+#stBody{display:grid;grid-template-columns:190px minmax(0,1fr);gap:18px;overflow:hidden;flex:1 1 auto;padding:0}
+.st-nav{display:flex;flex-direction:column;gap:2px;overflow:auto;padding-right:4px;border-right:1px solid var(--line)}
+.st-nav button{text-align:left;border:0;background:none;color:var(--muted);padding:8px 12px;border-radius:8px;white-space:normal;overflow-wrap:anywhere}
+.st-nav button:hover{background:var(--panel2);color:var(--text)}
+.st-nav button[aria-selected=true]{background:var(--accent-bg);color:var(--accent-fg);font-weight:600}
+.st-panels{overflow:auto;min-height:0;padding:0 4px 8px 2px}
+.st-panel{display:flex;flex-direction:column;gap:22px}
+.st-panel[hidden]{display:none}
+.st-group{display:flex;flex-direction:column;gap:12px;min-width:0}
+.st-group>h3{margin:0;padding-bottom:6px;border-bottom:1px solid var(--line);font-size:13px;font-weight:650}
+.st-group fieldset{border:1px solid var(--line);border-radius:10px;padding:8px 12px 12px;margin:0;min-width:0;display:flex;flex-direction:column;gap:10px}
+.st-group legend{font-size:12px;font-weight:600;color:var(--muted);padding:0 6px}
+.st-row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-width:0}
+.st-row>select,.st-row>.seg,.st-row>button{flex:none;max-width:48%}
+.st-chk{justify-content:flex-start;align-items:flex-start;gap:10px;cursor:pointer}
+.st-chk input{margin-top:2px;flex:none}
+.st-txt{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto;font-size:13px}
+.st-txt b{font-weight:600}
+.st-hint{display:block;margin:0;font-size:12px;line-height:1.45;color:var(--muted);font-weight:400}
+.st-field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.st-field>label{font-size:12px;font-weight:600;color:var(--muted)}
+.st-field input{width:100%;min-width:0}
+.st-btns{display:flex;flex-wrap:wrap;gap:8px}
+.st-note{padding:10px 12px;border:1px dashed var(--line2);border-radius:10px;background:var(--panel2);display:flex;flex-direction:column;gap:4px;font-size:12.5px}
+.st-note p{margin:0}
+.st-note code{word-break:break-all}
+.chk-grid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
+.chk{align-items:flex-start}
+.chk input{margin-top:2px;flex:none}
+.src-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 10px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.src-row label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--muted);min-width:0}
+.src-row input{width:100%;min-width:0;font-weight:400}
+.src-row .wide,.src-act{grid-column:1/-1}
+.src-act{display:flex;justify-content:flex-end}
+.hook-row{padding:10px 12px;border-radius:10px;margin-bottom:8px}
+.hook-row b{margin-right:2px}
+@media (max-width:700px){
+  dialog.st{width:100vw;max-width:none;max-height:100dvh;border-radius:0}
+  dialog.st form{height:100dvh;padding:14px 14px}
+  #stBody{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:10px}
+  .st-nav{flex-direction:row;overflow-x:auto;overflow-y:hidden;border-right:0;border-bottom:1px solid var(--line);padding:0 0 6px;scrollbar-width:thin}
+  .st-nav button{flex:none;white-space:nowrap;padding:7px 12px}
+  .st-row{flex-wrap:wrap}
+  .st-row>select,.st-row>.seg,.st-row>button{max-width:100%}
+  .st-row>.seg{align-self:flex-start}
+  .src-row{grid-template-columns:minmax(0,1fr)}
+}
+
+/* New pane dialog: stacked on phones, 2 columns from tablet width; Remote Control is a toggle row */
+dialog.np{max-width:640px}
+dialog.np form{max-height:calc(100dvh - 24px)}
+.np-body{display:flex;flex-direction:column;gap:16px;overflow:auto;min-height:0;padding:2px 2px 6px}
+.np-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.np-grid .field{min-width:0}
+@media (min-width:600px){
+  .np-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .np-cwd,.np-resume{grid-column:1/-1}
+}
+.np-remote{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 14px;border:1px solid var(--line2);border-radius:10px;background:var(--panel2);cursor:pointer}
+.np-remote-tx{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:13px}
+.np-remote-tx b{font-weight:600}
+.np-remote-tx small{font-size:12px;line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
+input.switch{appearance:none;-webkit-appearance:none;flex:none;width:40px;height:22px;border-radius:99px;border:1px solid var(--line2);background:var(--panel);position:relative;cursor:pointer;transition:background .15s;margin:0}
+input.switch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--muted);transition:transform .15s,background .15s}
+input.switch:checked{background:var(--accent);border-color:var(--accent)}
+input.switch:checked::after{transform:translateX(18px);background:var(--on-accent)}
+input.switch:disabled{opacity:.5;cursor:default}
+.dlg-actions{background:var(--panel);padding-top:8px}
+.st-group>.seg{align-self:flex-start}
+.st-nav button:focus-visible{outline-offset:-2px}
+@media (max-width:700px){.st-nav{scrollbar-width:none}}

@@ -938,6 +938,7 @@ mod tests {
             app_dir: app.clone(),
             index: Index::new(cfg.clone(), app.clone()),
             terms: crate::term::TermManager::new(cfg),
+            status: crate::status::StatusStore::new(),
         };
         st.index.start_scan();
         wait_scan(&st);

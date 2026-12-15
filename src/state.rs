@@ -99,6 +99,8 @@ pub struct Summary {
     pub hook_names: Vec<String>,
     /// sidechain events in the main file + subagent files
     pub subagent_cost_usd: Option<f64>,
+    /// M3: hook-based agent status "running" | "waiting" | "done" | "failed" | "idle" | "unknown" (no hook data)
+    pub agent_status: String,
 }
 
 /// Per-model token split of a session (`modelsTok`).
@@ -162,4 +164,6 @@ pub struct AppState {
     pub app_dir: PathBuf, // directory holding config.json, cache.bin, workspace.json
     pub index: Arc<crate::index::Index>,
     pub terms: Arc<crate::term::TermManager>,
+    /// M3 hook status per session (fed by the spool poller in status.rs)
+    pub status: Arc<crate::status::StatusStore>,
 }

@@ -66,7 +66,11 @@ async fn create(State(st): State<AppState>, Json(req): Json<CreateReq>) -> Respo
 }
 
 async fn list(State(st): State<AppState>) -> Response {
-    Json(st.terms.list()).into_response()
+    let mut v = st.terms.list();
+    for t in &mut v {
+        t.agent_status = st.status.pane_status(&t.id).to_string();
+    }
+    Json(v).into_response()
 }
 
 async fn remove(State(st): State<AppState>, Path(id): Path<String>) -> Response {
@@ -234,6 +238,7 @@ mod tests {
             app_dir: dir.clone(),
             index: crate::index::Index::new(cfg.clone(), dir.clone()),
             terms: crate::term::TermManager::new(cfg),
+            status: crate::status::StatusStore::new(),
         };
         let app = Router::new()
             .merge(router())
