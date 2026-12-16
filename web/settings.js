@@ -67,6 +67,7 @@
 
   const dlg = $('#settingsDlg'), body = $('#stBody'), err = $('#stErr');
   let draft = null;
+  let changed = new Set();     // top-level ui keys the user touched in this dialog session
 
   function sourceRow(s, i) {
     return `<div class="src-row" data-i="${i}">
@@ -117,6 +118,7 @@
   function openSettings() {
     if (dlg.open) return;
     draft = { sources: S.sources.map((s) => ({ name: s.name || '', dir: s.dir || '', distro: s.distro || '' })), ui: JSON.parse(JSON.stringify(S.ui)) };
+    changed = new Set();
     err.hidden = true;
     renderSettings();
     dlg.showModal();
@@ -130,15 +132,16 @@
     if (t.dataset.show) {
       const h = draft.ui.hidden, k = t.dataset.show;
       if (t.checked) draft.ui.hidden = h.filter((x) => x !== k); else if (!h.includes(k)) h.push(k);
-    } else if (t.id === 'stLang') draft.ui.lang = t.value;
-    else if (t.id === 'stPrefSel') draft.ui.preferSelection = t.checked;
-    else if (t.id === 'stStatus') draft.ui.defaults.status = t.value;
-    else if (t.id === 'stGroup') draft.ui.defaults.group = t.checked ? 'project' : '';
-    else if (t.id === 'stStar') draft.ui.defaults.starredOnly = t.checked;
+      changed.add('hidden');
+    } else if (t.id === 'stLang') { draft.ui.lang = t.value; changed.add('lang'); }
+    else if (t.id === 'stPrefSel') { draft.ui.preferSelection = t.checked; changed.add('preferSelection'); }
+    else if (t.id === 'stStatus') { draft.ui.defaults.status = t.value; changed.add('defaults'); }
+    else if (t.id === 'stGroup') { draft.ui.defaults.group = t.checked ? 'project' : ''; changed.add('defaults'); }
+    else if (t.id === 'stStar') { draft.ui.defaults.starredOnly = t.checked; changed.add('defaults'); }
   });
   body.addEventListener('click', (e) => {
     const m = e.target.closest('[data-mode]');
-    if (m) { draft.ui.mode = m.dataset.mode; $$('#stMode button').forEach((b) => b.setAttribute('aria-pressed', String(b === m))); return; }
+    if (m) { draft.ui.mode = m.dataset.mode; changed.add('mode'); $$('#stMode button').forEach((b) => b.setAttribute('aria-pressed', String(b === m))); return; }
     const rm = e.target.closest('[data-rm]');
     if (rm) { draft.sources.splice(+rm.dataset.rm, 1); renderSettings(); return; }
     if (e.target.id === 'stAddSrc') { draft.sources.push({ name: '', dir: '', distro: '' }); renderSettings(); const r = $$('.src-row input[data-f=name]', body); if (r.length) r[r.length - 1].focus(); }
@@ -149,7 +152,7 @@
     e.preventDefault();
     const btn = $('#stSave');
     err.hidden = true;
-    const ui = cleanUi(draft.ui);
+    let ui = cleanUi(draft.ui);
     let sources = null;
     if (S.ok) {
       sources = draft.sources.map((s) => { const o = { name: s.name.trim(), dir: s.dir.trim() }; if (s.distro.trim()) o.distro = s.distro.trim(); return o; });
@@ -163,6 +166,15 @@
     btn.disabled = true;
     try {
       if (S.ok) {
+        // Merge onto the server's current ui so a stale tab only overwrites what was changed here.
+        try {
+          const cur = await api('/api/settings', { quiet: true });
+          if (cur && cur.ui && typeof cur.ui === 'object') {
+            const merged = cleanUi(cur.ui);
+            for (const k of changed) merged[k] = ui[k];
+            ui = merged;
+          }
+        } catch { /* server unreachable: the PUT below reports it */ }
         const r = await api('/api/settings', { method: 'PUT', body: srcChanged ? { sources, ui } : { ui }, quiet: true });
         if (r && r.ui) { S.sources = Array.isArray(r.sources) ? r.sources : S.sources; S.ui = cleanUi(r.ui); }
         else { if (srcChanged) S.sources = sources; S.ui = ui; }

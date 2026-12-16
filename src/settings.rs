@@ -89,8 +89,9 @@ pub struct UiSettings {
     #[serde(default = "d_lang")]
     pub lang: String,
     /// Plain drag selects text in terminal panes even when the program enabled mouse tracking; missing in older files.
-    #[serde(default, rename = "preferSelection")]
-    pub prefer_selection: bool,
+    /// Optional so a client that does not know the field (older UI) cannot reset it: absent means "keep the stored value".
+    #[serde(default, rename = "preferSelection", skip_serializing_if = "Option::is_none")]
+    pub prefer_selection: Option<bool>,
 }
 fn d_lang() -> String {
     "vi".into()
@@ -105,7 +106,7 @@ impl Default for UiSettings {
             hidden: vec![],
             defaults: UiDefaults::default(),
             lang: d_lang(),
-            prefer_selection: false,
+            prefer_selection: Some(false),
         }
     }
 }
@@ -308,7 +309,13 @@ async fn put_settings(State(st): State<AppState>, body: Bytes) -> Response {
         Ok(b) => b,
         Err(e) => return err(StatusCode::BAD_REQUEST, &format!("invalid settings: {e}")),
     };
+    let mut b = b;
     blocking(move || {
+        if let Some(ui) = &mut b.ui {
+            if ui.prefer_selection.is_none() {
+                ui.prefer_selection = Some(load_ui(&st.app_dir).prefer_selection.unwrap_or(false));
+            }
+        }
         if let Some(ui) = &b.ui {
             if let Err(e) = ui.validate() {
                 return err(StatusCode::BAD_REQUEST, &e);
@@ -566,9 +573,11 @@ mod tests {
         assert!(en.validate().is_ok());
         let bad: UiSettings = serde_json::from_str(r#"{"lang":"fr"}"#).unwrap();
         assert!(bad.validate().is_err());
-        assert!(!u.prefer_selection);
+        // absent stays None (the PUT handler then keeps the stored value) and is not serialized as false
+        assert_eq!(u.prefer_selection, None);
+        assert!(!serde_json::to_string(&u).unwrap().contains("preferSelection"));
         let ps: UiSettings = serde_json::from_str(r#"{"preferSelection":true}"#).unwrap();
-        assert!(ps.validate().is_ok() && ps.prefer_selection);
+        assert!(ps.validate().is_ok() && ps.prefer_selection == Some(true));
         assert!(serde_json::to_string(&ps).unwrap().contains(r#""preferSelection":true"#));
         assert!(serde_json::from_str::<UiSettings>(r#"{"preferSelection":"yes"}"#).is_err());
     }
