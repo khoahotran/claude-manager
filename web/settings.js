@@ -67,7 +67,8 @@
 
   const dlg = $('#settingsDlg'), body = $('#stBody'), err = $('#stErr');
   let draft = null;
-  let changed = new Set();     // top-level ui keys the user touched in this dialog session
+  let changed = new Set();     // ui leaves the user touched in this dialog session ("mode", "defaults.group", ...)
+  let hiddenTouched = new Map(); // column key -> hidden?, only for toggles changed in this dialog
 
   function sourceRow(s, i) {
     return `<div class="src-row" data-i="${i}">
@@ -119,6 +120,7 @@
     if (dlg.open) return;
     draft = { sources: S.sources.map((s) => ({ name: s.name || '', dir: s.dir || '', distro: s.distro || '' })), ui: JSON.parse(JSON.stringify(S.ui)) };
     changed = new Set();
+    hiddenTouched = new Map();
     err.hidden = true;
     renderSettings();
     dlg.showModal();
@@ -132,12 +134,12 @@
     if (t.dataset.show) {
       const h = draft.ui.hidden, k = t.dataset.show;
       if (t.checked) draft.ui.hidden = h.filter((x) => x !== k); else if (!h.includes(k)) h.push(k);
-      changed.add('hidden');
+      hiddenTouched.set(k, !t.checked);
     } else if (t.id === 'stLang') { draft.ui.lang = t.value; changed.add('lang'); }
     else if (t.id === 'stPrefSel') { draft.ui.preferSelection = t.checked; changed.add('preferSelection'); }
-    else if (t.id === 'stStatus') { draft.ui.defaults.status = t.value; changed.add('defaults'); }
-    else if (t.id === 'stGroup') { draft.ui.defaults.group = t.checked ? 'project' : ''; changed.add('defaults'); }
-    else if (t.id === 'stStar') { draft.ui.defaults.starredOnly = t.checked; changed.add('defaults'); }
+    else if (t.id === 'stStatus') { draft.ui.defaults.status = t.value; changed.add('defaults.status'); }
+    else if (t.id === 'stGroup') { draft.ui.defaults.group = t.checked ? 'project' : ''; changed.add('defaults.group'); }
+    else if (t.id === 'stStar') { draft.ui.defaults.starredOnly = t.checked; changed.add('defaults.starredOnly'); }
   });
   body.addEventListener('click', (e) => {
     const m = e.target.closest('[data-mode]');
@@ -161,30 +163,36 @@
       if (new Set(sources.map((s) => s.name.toLowerCase())).size !== sources.length) { err.textContent = T('settings.err_source_dup'); err.hidden = false; return; }
     }
     const srcChanged = S.ok && JSON.stringify(sources.map((s) => [s.name, s.dir, s.distro || ''])) !== JSON.stringify(S.sources.map((s) => [s.name || '', s.dir || '', s.distro || '']));
-    const defChanged = JSON.stringify(ui.defaults) !== JSON.stringify(S.ui.defaults);
-    const langChanged = ui.lang !== I18N.lang;
+    const prevDefaults = JSON.stringify(S.ui.defaults);
+    const prevLang = I18N.lang;
     btn.disabled = true;
     try {
       if (S.ok) {
-        // Merge onto the server's current ui so a stale tab only overwrites what was changed here.
-        try {
-          const cur = await api('/api/settings', { quiet: true });
-          if (cur && cur.ui && typeof cur.ui === 'object') {
-            const merged = cleanUi(cur.ui);
-            for (const k of changed) merged[k] = ui[k];
-            ui = merged;
-          }
-        } catch { /* server unreachable: the PUT below reports it */ }
-        const r = await api('/api/settings', { method: 'PUT', body: srcChanged ? { sources, ui } : { ui }, quiet: true });
+        // Per-control partial update: only the leaves changed in this dialog are sent, and the server merges them into its
+        // current ui.json, so a stale dialog or a second tab cannot overwrite settings it did not touch.
+        const patch = {};
+        for (const k of ['mode', 'lang', 'preferSelection']) if (changed.has(k)) patch[k] = ui[k];
+        const dp = {};
+        for (const f of ['status', 'group', 'starredOnly']) if (changed.has('defaults.' + f)) dp[f] = ui.defaults[f];
+        if (Object.keys(dp).length) patch.defaults = dp;
+        const add = [...hiddenTouched].filter(([, h]) => h).map(([k]) => k);
+        const rem = [...hiddenTouched].filter(([, h]) => !h).map(([k]) => k);
+        if (add.length) patch.hiddenAdd = add;
+        if (rem.length) patch.hiddenRemove = rem;
+        const body = {};
+        if (Object.keys(patch).length) body.ui = patch;
+        if (srcChanged) body.sources = sources;
+        let r = null;
+        if (Object.keys(body).length) r = await api('/api/settings', { method: 'PUT', body, quiet: true });
         if (r && r.ui) { S.sources = Array.isArray(r.sources) ? r.sources : S.sources; S.ui = cleanUi(r.ui); }
         else { if (srcChanged) S.sources = sources; S.ui = ui; }
       } else S.ui = ui;
       store.set('cm-ui', JSON.stringify(S.ui));
       applyUi();
       document.dispatchEvent(new CustomEvent('cm:settings', { detail: {} }));
-      if (defChanged) CM.applyDefaultView(true);
+      if (JSON.stringify(S.ui.defaults) !== prevDefaults) CM.applyDefaultView(true);
       dlg.close();
-      if (langChanged) { I18N.setLang(ui.lang); location.reload(); return; }   // re-render everything in the new language
+      if (S.ui.lang !== prevLang) { I18N.setLang(S.ui.lang); location.reload(); return; }   // re-render everything in the new language
       toast(T('toast.settings_saved'));
       if (srcChanged) { const rf = $('#refresh'); if (rf) rf.click(); }
     } catch (ex) {

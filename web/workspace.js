@@ -147,11 +147,13 @@
     host.addEventListener('mousedown', eatRight, true);
     host.addEventListener('mouseup', eatRight, true);
     let selDown = false;                // a real left press started in this pane (the drag may end outside the host)
+    let downX = 0, downY = 0;
+    const DRAG_PX = 4;                  // a plain click must not count as a selection gesture
     host.addEventListener('mousedown', (e) => {
       if (synthetic.has(e)) return;     // our own redispatch: must not reset the forced drag
       forced = false;
       if (e.button === 2) pane.lastRightDownAt = Date.now();
-      if (e.button === 0) selDown = true;
+      if (e.button === 0) { selDown = true; downX = e.clientX; downY = e.clientY; }
       if (e.button !== 0 || e.shiftKey || !prefersSelection() || !tracking()) return;
       forced = true;
       redispatch(e);
@@ -160,7 +162,12 @@
     // The handlers are kept on the pane so removePane can detach them.
     pane.docHandlers = ['mousemove', 'mouseup'].map((type) => {
       const fn = (e) => {
-        if (type === 'mouseup' && e.button === 0 && !synthetic.has(e) && selDown) { selDown = false; pane.lastSelectGestureAt = Date.now(); }
+        if (type === 'mouseup' && e.button === 0 && !synthetic.has(e) && selDown) {
+          selDown = false;
+          // Claude Code's mouse-mode selection leaves xterm's own selection empty, so the drag distance is the main signal.
+          const dragged = Math.hypot(e.clientX - downX, e.clientY - downY) >= DRAG_PX;
+          if (dragged || (pane.term && pane.term.hasSelection())) pane.lastSelectGestureAt = Date.now();
+        }
         if (!forced || synthetic.has(e) || e.shiftKey) { if (type === 'mouseup' && !synthetic.has(e)) forced = false; return; }
         if (type === 'mouseup') forced = false;
         redispatch(e);
