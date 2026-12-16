@@ -214,7 +214,7 @@ mod tests {
 
     async fn start() -> Srv {
         let mut b = [0u8; 8];
-        rand::RngCore::fill_bytes(&mut rand::thread_rng(), &mut b);
+        rand::Rng::fill_bytes(&mut rand::rng(), &mut b);
         let dir = std::env::temp_dir().join(format!("cm-ws-{}", hex::encode(b)));
         std::fs::create_dir_all(dir.join("proj")).unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

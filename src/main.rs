@@ -22,7 +22,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::{middleware, Router};
-use rand::RngCore;
+use rand::Rng;
 use state::AppState;
 
 fn app_dir() -> PathBuf {
@@ -73,7 +73,7 @@ async fn main() -> anyhow::Result<()> {
     };
 
     let mut tok = [0u8; 32];
-    rand::thread_rng().fill_bytes(&mut tok);
+    rand::rng().fill_bytes(&mut tok);
     let state = AppState {
         cfg: cfg.clone(),
         token: Arc::new(hex::encode(tok)),
