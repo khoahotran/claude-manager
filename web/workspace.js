@@ -117,9 +117,78 @@
       root, hd: $('.pane-hd', root), dot: $('.dot', root), badge: $('.badge', root), folder: $('.pane-folder', root),
       title: $('.pane-title', root), host: $('.xterm-host', root), overlay: $('.pane-overlay', root), btnMax: $('[data-act=max]', root),
     };
+    installMouseHandlers(pane);
     root.addEventListener('focusin', () => {
       if (S.focus !== pane.key) { S.focus = pane.key; markFocus(); renderStrip(); }
     });
+  }
+
+  const prefersSelection = () => !!(CM.settings && CM.settings.get().ui.preferSelection);
+
+  /** Right-click copy/paste and "always prefer selection". Both fight xterm's mouse tracking, so they hook the capture phase. */
+  function installMouseHandlers(pane) {
+    const host = pane.el.host;
+    const synthetic = new WeakSet();
+    let forced = false;                 // a left-button drag that we turned into a Shift-drag
+    const tracking = () => pane.opened && pane.term.modes.mouseTrackingMode !== 'none';
+    const redispatch = (e) => {
+      const c = new MouseEvent(e.type, {
+        bubbles: true, cancelable: true, composed: true, view: window, detail: e.detail, screenX: e.screenX, screenY: e.screenY,
+        clientX: e.clientX, clientY: e.clientY, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, shiftKey: true,
+        button: e.button, buttons: e.buttons, relatedTarget: e.relatedTarget,
+      });
+      synthetic.add(c);
+      e.stopImmediatePropagation();
+      e.preventDefault();               // the clone is the one xterm sees; keep the original from doing default actions twice
+      e.target.dispatchEvent(c);
+    };
+    // Right button: xterm would forward it to the PTY when the app has mouse tracking on; we use it for copy/paste instead.
+    const eatRight = (e) => { if (e.button === 2) e.stopPropagation(); };
+    host.addEventListener('mousedown', eatRight, true);
+    host.addEventListener('mouseup', eatRight, true);
+    let selDown = false;                // a real left press started in this pane (the drag may end outside the host)
+    let downX = 0, downY = 0;
+    const DRAG_PX = 4;                  // a plain click must not count as a selection gesture
+    host.addEventListener('mousedown', (e) => {
+      if (synthetic.has(e)) return;     // our own redispatch: must not reset the forced drag
+      forced = false;
+      if (e.button === 2) pane.lastRightDownAt = Date.now();
+      if (e.button === 0) { selDown = true; downX = e.clientX; downY = e.clientY; }
+      if (e.button !== 0 || e.shiftKey || !prefersSelection() || !tracking()) return;
+      forced = true;
+      redispatch(e);
+    }, true);
+    // Drag move/up go to the document in xterm, so they are intercepted there for as long as our forced drag lasts.
+    // The handlers are kept on the pane so removePane can detach them.
+    pane.docHandlers = ['mousemove', 'mouseup'].map((type) => {
+      const fn = (e) => {
+        if (type === 'mouseup' && e.button === 0 && !synthetic.has(e) && selDown) {
+          selDown = false;
+          // Claude Code's mouse-mode selection leaves xterm's own selection empty, so the drag distance is the main signal.
+          const dragged = Math.hypot(e.clientX - downX, e.clientY - downY) >= DRAG_PX;
+          if (dragged || (pane.term && pane.term.hasSelection())) pane.lastSelectGestureAt = Date.now();
+        }
+        if (!forced || synthetic.has(e) || e.shiftKey) { if (type === 'mouseup' && !synthetic.has(e)) forced = false; return; }
+        if (type === 'mouseup') forced = false;
+        redispatch(e);
+      };
+      document.addEventListener(type, fn, true);
+      return [type, fn];
+    });
+    host.addEventListener('contextmenu', async (e) => {
+      // Only pointer right clicks paste/copy; a keyboard-invoked menu (Menu key, Shift+F10) keeps the browser menu.
+      if ((e.button !== undefined && e.button !== 2) || Date.now() - (pane.lastRightDownAt || 0) > 1000) return;
+      pane.lastRightDownAt = 0;
+      e.preventDefault();
+      e.stopPropagation();
+      const term = pane.term;
+      if (term.hasSelection()) { copyText(term.getSelection()); term.clearSelection(); return; }
+      try {
+        const text = await navigator.clipboard.readText();
+        if (text) term.paste(text);
+        term.focus();
+      } catch { toast(T('toast.paste_failed'), 'err'); }
+    }, true);
   }
 
   function createTerm(pane) {
@@ -148,6 +217,22 @@
       pane.titleRaf = requestAnimationFrame(() => { pane.titleRaf = 0; renderHeader(pane); });
     });
     term.attachCustomKeyEventHandler((ev) => keyHandler(pane, ev));
+    // Claude Code copies its own (mouse-mode) selection with OSC 52; xterm.js ignores that by default, so Claude reports
+    // "copied" while the clipboard stays empty. Only writes are honoured: a "?" query would let the program read the clipboard.
+    // Ignored during scrollback replay and unless the user just finished a pointer selection in this pane, so program output
+    // cannot write the clipboard on its own.
+    term.parser.registerOscHandler(52, (data) => {
+      if (replaying(pane) || Date.now() - (pane.lastSelectGestureAt || 0) > 3000) return true;
+      const semi = data.indexOf(';');
+      const payload = semi < 0 ? '' : data.slice(semi + 1);
+      if (!payload || payload === '?') return true;
+      try {
+        const bin = atob(payload);
+        const text = new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+        if (text) copyText(text);
+      } catch { /* malformed base64: ignore */ }
+      return true;
+    });
     pane.term = term;
     pane.fit = fit;
   }
@@ -829,6 +914,7 @@
     if (pane.ro) pane.ro.disconnect();
     if (pane.fitRaf) cancelAnimationFrame(pane.fitRaf);
     if (pane.titleRaf) cancelAnimationFrame(pane.titleRaf);
+    for (const [type, fn] of pane.docHandlers || []) document.removeEventListener(type, fn, true);
     try { pane.term.dispose(); } catch { /* ignore */ }
     pane.el.root.remove();
     const idx = S.panes.indexOf(pane);

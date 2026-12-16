@@ -16,7 +16,7 @@
   const STATUS = ['active', 'archived', 'trashed', 'all'];
   const LANGS = ['vi', 'en'];
 
-  const S = { ok: false, sources: [], models: [], efforts: [], ui: { mode: 'text', hidden: [], defaults: { status: 'active', group: '', starredOnly: false }, lang: I18N.lang } };
+  const S = { ok: false, sources: [], models: [], efforts: [], ui: { mode: 'text', hidden: [], defaults: { status: 'active', group: '', starredOnly: false }, lang: I18N.lang, preferSelection: false } };
   /** defaults.group contract: '' (flat) or 'project'; older stored values may be booleans. */
   const grpVal = (g) => (g === true || g === 'project' ? 'project' : '');
 
@@ -27,6 +27,7 @@
       hidden: Array.isArray(u && u.hidden) ? [...new Set(u.hidden.filter((k) => typeof k === 'string' && ALL_KEYS.has(k)))] : [],
       defaults: { status: STATUS.includes(d.status) ? d.status : 'active', group: grpVal(d.group), starredOnly: !!d.starredOnly },
       lang: u && LANGS.includes(u.lang) ? u.lang : I18N.lang,   // an older server without ui.lang: keep the local choice
+      preferSelection: !!(u && u.preferSelection),
     };
   }
   try { const l = JSON.parse(store.get('cm-ui') || 'null'); if (l) S.ui = cleanUi(l); } catch { /* ignore */ }
@@ -66,6 +67,8 @@
 
   const dlg = $('#settingsDlg'), body = $('#stBody'), err = $('#stErr');
   let draft = null;
+  let changed = new Set();     // ui leaves the user touched in this dialog session ("mode", "defaults.group", ...)
+  let hiddenTouched = new Map(); // column key -> hidden?, only for toggles changed in this dialog
 
   function sourceRow(s, i) {
     return `<div class="src-row" data-i="${i}">
@@ -79,6 +82,8 @@
     const d = draft;
     const grp = HIDE_GROUPS.map(([tk, items]) => `<fieldset><legend>${esc(T(tk))}</legend><div class="chk-grid">` +
       items.map((k) => `<label class="chk"><input type="checkbox" data-show="${k}" ${d.ui.hidden.includes(k) ? '' : 'checked'}> ${esc(T('settings.hide_' + k.replace(/-/g, '_')))}</label>`).join('') + '</div></fieldset>').join('');
+    // Every interpolated value below is esc()-escaped, a hard-coded constant or a boolean, so this is not an XSS sink.
+    // nosemgrep
     body.innerHTML = `
       <section class="st-sec"><h3>${esc(T('settings.sources_title'))}</h3>
         ${S.ok ? `<p class="muted small">${T('settings.sources_help_html')}</p>
@@ -99,6 +104,10 @@
         </div>
         <p class="muted small">${esc(T('settings.mode_hint'))}</p>
       </section>
+      <section class="st-sec"><h3>${esc(T('settings.selection_title'))}</h3>
+        <label class="chk"><input type="checkbox" id="stPrefSel" ${d.ui.preferSelection ? 'checked' : ''}> ${esc(T('settings.prefer_selection'))}</label>
+        <p class="muted small">${esc(T('settings.prefer_selection_hint'))}</p>
+      </section>
       <section class="st-sec"><h3>${esc(T('settings.showhide_title'))}</h3><p class="muted small">${esc(T('settings.showhide_hint'))}</p>${grp}</section>
       <section class="st-sec"><h3>${esc(T('settings.defaults_title'))}</h3>
         <div class="def-row">
@@ -112,6 +121,8 @@
   function openSettings() {
     if (dlg.open) return;
     draft = { sources: S.sources.map((s) => ({ name: s.name || '', dir: s.dir || '', distro: s.distro || '' })), ui: JSON.parse(JSON.stringify(S.ui)) };
+    changed = new Set();
+    hiddenTouched = new Map();
     err.hidden = true;
     renderSettings();
     dlg.showModal();
@@ -125,14 +136,16 @@
     if (t.dataset.show) {
       const h = draft.ui.hidden, k = t.dataset.show;
       if (t.checked) draft.ui.hidden = h.filter((x) => x !== k); else if (!h.includes(k)) h.push(k);
-    } else if (t.id === 'stLang') draft.ui.lang = t.value;
-    else if (t.id === 'stStatus') draft.ui.defaults.status = t.value;
-    else if (t.id === 'stGroup') draft.ui.defaults.group = t.checked ? 'project' : '';
-    else if (t.id === 'stStar') draft.ui.defaults.starredOnly = t.checked;
+      hiddenTouched.set(k, !t.checked);
+    } else if (t.id === 'stLang') { draft.ui.lang = t.value; changed.add('lang'); }
+    else if (t.id === 'stPrefSel') { draft.ui.preferSelection = t.checked; changed.add('preferSelection'); }
+    else if (t.id === 'stStatus') { draft.ui.defaults.status = t.value; changed.add('defaults.status'); }
+    else if (t.id === 'stGroup') { draft.ui.defaults.group = t.checked ? 'project' : ''; changed.add('defaults.group'); }
+    else if (t.id === 'stStar') { draft.ui.defaults.starredOnly = t.checked; changed.add('defaults.starredOnly'); }
   });
   body.addEventListener('click', (e) => {
     const m = e.target.closest('[data-mode]');
-    if (m) { draft.ui.mode = m.dataset.mode; $$('#stMode button').forEach((b) => b.setAttribute('aria-pressed', String(b === m))); return; }
+    if (m) { draft.ui.mode = m.dataset.mode; changed.add('mode'); $$('#stMode button').forEach((b) => b.setAttribute('aria-pressed', String(b === m))); return; }
     const rm = e.target.closest('[data-rm]');
     if (rm) { draft.sources.splice(+rm.dataset.rm, 1); renderSettings(); return; }
     if (e.target.id === 'stAddSrc') { draft.sources.push({ name: '', dir: '', distro: '' }); renderSettings(); const r = $$('.src-row input[data-f=name]', body); if (r.length) r[r.length - 1].focus(); }
@@ -143,7 +156,7 @@
     e.preventDefault();
     const btn = $('#stSave');
     err.hidden = true;
-    const ui = cleanUi(draft.ui);
+    let ui = cleanUi(draft.ui);
     let sources = null;
     if (S.ok) {
       sources = draft.sources.map((s) => { const o = { name: s.name.trim(), dir: s.dir.trim() }; if (s.distro.trim()) o.distro = s.distro.trim(); return o; });
@@ -152,21 +165,36 @@
       if (new Set(sources.map((s) => s.name.toLowerCase())).size !== sources.length) { err.textContent = T('settings.err_source_dup'); err.hidden = false; return; }
     }
     const srcChanged = S.ok && JSON.stringify(sources.map((s) => [s.name, s.dir, s.distro || ''])) !== JSON.stringify(S.sources.map((s) => [s.name || '', s.dir || '', s.distro || '']));
-    const defChanged = JSON.stringify(ui.defaults) !== JSON.stringify(S.ui.defaults);
-    const langChanged = ui.lang !== I18N.lang;
+    const prevDefaults = JSON.stringify(S.ui.defaults);
+    const prevLang = I18N.lang;
     btn.disabled = true;
     try {
       if (S.ok) {
-        const r = await api('/api/settings', { method: 'PUT', body: srcChanged ? { sources, ui } : { ui }, quiet: true });
+        // Per-control partial update: only the leaves changed in this dialog are sent, and the server merges them into its
+        // current ui.json, so a stale dialog or a second tab cannot overwrite settings it did not touch.
+        const patch = {};
+        for (const k of ['mode', 'lang', 'preferSelection']) if (changed.has(k)) patch[k] = ui[k];
+        const dp = {};
+        for (const f of ['status', 'group', 'starredOnly']) if (changed.has('defaults.' + f)) dp[f] = ui.defaults[f];
+        if (Object.keys(dp).length) patch.defaults = dp;
+        const add = [...hiddenTouched].filter(([, h]) => h).map(([k]) => k);
+        const rem = [...hiddenTouched].filter(([, h]) => !h).map(([k]) => k);
+        if (add.length) patch.hiddenAdd = add;
+        if (rem.length) patch.hiddenRemove = rem;
+        const body = {};
+        if (Object.keys(patch).length) body.ui = patch;
+        if (srcChanged) body.sources = sources;
+        let r = null;
+        if (Object.keys(body).length) r = await api('/api/settings', { method: 'PUT', body, quiet: true });
         if (r && r.ui) { S.sources = Array.isArray(r.sources) ? r.sources : S.sources; S.ui = cleanUi(r.ui); }
         else { if (srcChanged) S.sources = sources; S.ui = ui; }
       } else S.ui = ui;
       store.set('cm-ui', JSON.stringify(S.ui));
       applyUi();
       document.dispatchEvent(new CustomEvent('cm:settings', { detail: {} }));
-      if (defChanged) CM.applyDefaultView(true);
+      if (JSON.stringify(S.ui.defaults) !== prevDefaults) CM.applyDefaultView(true);
       dlg.close();
-      if (langChanged) { I18N.setLang(ui.lang); location.reload(); return; }   // re-render everything in the new language
+      if (S.ui.lang !== prevLang) { I18N.setLang(S.ui.lang); location.reload(); return; }   // re-render everything in the new language
       toast(T('toast.settings_saved'));
       if (srcChanged) { const rf = $('#refresh'); if (rf) rf.click(); }
     } catch (ex) {
@@ -196,7 +224,7 @@
     ]);
   }
   function helpWorkspace() {
-    return hs('workspace', 'shortcuts', 3) + hs('workspace', 'newpane', 2) + hs('workspace', 'cli', 2);
+    return hs('workspace', 'shortcuts', 3) + hs('workspace', 'mouse', 3) + hs('workspace', 'newpane', 2) + hs('workspace', 'cli', 2);
   }
   function openHelp() {
     if (hdlg.open || document.querySelector('dialog[open]')) return;

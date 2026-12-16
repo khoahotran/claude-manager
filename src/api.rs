@@ -667,7 +667,7 @@ mod tests {
         assert_eq!(v["models"], json!(["claude-sonnet-4-5", "claude-unknown-9"]));
         assert_eq!(
             v["ui"],
-            json!({"mode": "text", "hidden": [], "defaults": {"status": "active", "group": "", "starredOnly": false}, "lang": "vi"})
+            json!({"mode": "text", "hidden": [], "defaults": {"status": "active", "group": "", "starredOnly": false}, "lang": "vi", "preferSelection": false})
         );
         assert_eq!(v["sources"][0]["name"], "Fake");
         assert!(v["efforts"].is_array());
@@ -736,7 +736,7 @@ mod tests {
             let app = app.clone();
             async move { call(&app, "GET", "/api/settings", None, true, "").await.1 }
         };
-        let base = json!({"mode": "text", "hidden": [], "defaults": {"status": "active", "group": "", "starredOnly": false}, "lang": "vi"});
+        let base = json!({"mode": "text", "hidden": [], "defaults": {"status": "active", "group": "", "starredOnly": false}, "lang": "vi", "preferSelection": false});
         let with = |path: &[&str], v: Value| {
             let mut u = base.clone();
             let mut cur = &mut u;
@@ -752,6 +752,8 @@ mod tests {
             (&["mode"], json!("text"), json!("text")),
             (&["lang"], json!("en"), json!("en")),
             (&["lang"], json!("vi"), json!("vi")),
+            (&["preferSelection"], json!(true), json!(true)),
+            (&["preferSelection"], json!(false), json!(false)),
             (
                 &["hidden"],
                 json!(["filter-source", "col-cost", "usage-blocks"]),
@@ -785,7 +787,7 @@ mod tests {
         let (code, v) = put(json!({"ui": {"defaults": {"group": true}}})).await;
         assert_eq!((code, &v["ui"]), (200, &with(&["defaults", "group"], json!("project"))));
 
-        let stored = json!({"mode": "icon", "hidden": ["col-tags"], "defaults": {"status": "all", "group": "project", "starredOnly": true}, "lang": "en"});
+        let stored = json!({"mode": "icon", "hidden": ["col-tags"], "defaults": {"status": "all", "group": "project", "starredOnly": true}, "lang": "en", "preferSelection": false});
         assert_eq!(put(json!({ "ui": stored })).await.0, 200);
         let long = "x".repeat(65);
         let many: Vec<String> = (0..201).map(|i| format!("k{i}")).collect();
@@ -794,6 +796,8 @@ mod tests {
             (&["lang"], json!("fr")),
             (&["lang"], json!(1)),
             (&["lang"], json!("")),
+            (&["preferSelection"], json!("yes")),
+            (&["preferSelection"], json!(1)),
             (&["mode"], json!(1)),
             (&["mode"], json!(true)),
             (&["hidden"], json!([""])),

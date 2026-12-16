@@ -88,6 +88,10 @@ pub struct UiSettings {
     /// UI language: "vi" (default) or "en"; missing in older files.
     #[serde(default = "d_lang")]
     pub lang: String,
+    /// Plain drag selects text in terminal panes even when the program enabled mouse tracking; missing in older files.
+    /// Optional so a client that does not know the field (older UI) cannot reset it: absent means "keep the stored value".
+    #[serde(default, rename = "preferSelection", skip_serializing_if = "Option::is_none")]
+    pub prefer_selection: Option<bool>,
 }
 fn d_lang() -> String {
     "vi".into()
@@ -97,7 +101,13 @@ fn d_mode() -> String {
 }
 impl Default for UiSettings {
     fn default() -> Self {
-        UiSettings { mode: d_mode(), hidden: vec![], defaults: UiDefaults::default(), lang: d_lang() }
+        UiSettings {
+            mode: d_mode(),
+            hidden: vec![],
+            defaults: UiDefaults::default(),
+            lang: d_lang(),
+            prefer_selection: Some(false),
+        }
     }
 }
 
@@ -126,12 +136,102 @@ impl UiSettings {
     }
 }
 
+/// Serializes every read-modify-write of ui.json so overlapping PUTs cannot lose each other's fields.
+static UI_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Stored ui settings; `preferSelection` is always explicit (a file without it reads as `false`).
 fn load_ui(app_dir: &Path) -> UiSettings {
-    std::fs::read(app_dir.join(UI_FILE))
+    let mut u = std::fs::read(app_dir.join(UI_FILE))
         .ok()
         .and_then(|b| serde_json::from_slice::<UiSettings>(&b).ok())
         .filter(|u| u.validate().is_ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    u.prefer_selection = Some(u.prefer_selection.unwrap_or(false));
+    u
+}
+
+/// Partial `ui` update: every missing field keeps the stored value, so two tabs saving different controls do not clobber
+/// each other. `hidden` replaces the list; `hiddenAdd` / `hiddenRemove` change single keys and are applied after it.
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UiPatch {
+    #[serde(default)]
+    mode: Option<String>,
+    #[serde(default)]
+    hidden: Option<Vec<String>>,
+    #[serde(default)]
+    hidden_add: Option<Vec<String>>,
+    #[serde(default)]
+    hidden_remove: Option<Vec<String>>,
+    #[serde(default)]
+    defaults: Option<DefaultsPatch>,
+    #[serde(default)]
+    lang: Option<String>,
+    #[serde(default)]
+    prefer_selection: Option<bool>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefaultsPatch {
+    #[serde(default)]
+    status: Option<String>,
+    #[serde(default, deserialize_with = "de_group_opt")]
+    group: Option<String>,
+    #[serde(default)]
+    starred_only: Option<bool>,
+}
+
+fn de_group_opt<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    de_group(d).map(Some)
+}
+
+impl UiPatch {
+    pub fn apply(self, mut u: UiSettings) -> UiSettings {
+        if let Some(v) = self.mode {
+            u.mode = v;
+        }
+        if let Some(v) = self.hidden {
+            u.hidden = v;
+        }
+        for k in self.hidden_add.unwrap_or_default() {
+            if !u.hidden.contains(&k) {
+                u.hidden.push(k);
+            }
+        }
+        if let Some(rm) = self.hidden_remove {
+            u.hidden.retain(|h| !rm.contains(h));
+        }
+        if let Some(d) = self.defaults {
+            if let Some(v) = d.status {
+                u.defaults.status = v;
+            }
+            if let Some(v) = d.group {
+                u.defaults.group = v;
+            }
+            if let Some(v) = d.starred_only {
+                u.defaults.starred_only = v;
+            }
+        }
+        if let Some(v) = self.lang {
+            u.lang = v;
+        }
+        if self.prefer_selection.is_some() {
+            u.prefer_selection = self.prefer_selection;
+        }
+        u
+    }
+}
+
+/// Apply a patch to the stored ui.json under the lock; returns the merged settings (not yet written when invalid).
+fn merge_ui(app_dir: &Path, patch: UiPatch) -> Result<UiSettings, (StatusCode, String)> {
+    let _guard = UI_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    let ui = patch.apply(load_ui(app_dir));
+    ui.validate().map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    let bytes = serde_json::to_vec_pretty(&ui).unwrap_or_default();
+    crate::config::write_atomic(&app_dir.join(UI_FILE), &bytes)
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("cannot write ui.json: {e}")))?;
+    Ok(ui)
 }
 
 fn valid_distro(d: &str) -> bool {
@@ -286,7 +386,7 @@ async fn get_settings(State(st): State<AppState>) -> Response {
 #[serde(deny_unknown_fields)]
 struct PutBody {
     #[serde(default)]
-    ui: Option<UiSettings>,
+    ui: Option<UiPatch>,
     #[serde(default)]
     sources: Option<Vec<Source>>,
 }
@@ -299,12 +399,8 @@ async fn put_settings(State(st): State<AppState>, body: Bytes) -> Response {
         Ok(b) => b,
         Err(e) => return err(StatusCode::BAD_REQUEST, &format!("invalid settings: {e}")),
     };
+    let mut b = b;
     blocking(move || {
-        if let Some(ui) = &b.ui {
-            if let Err(e) = ui.validate() {
-                return err(StatusCode::BAD_REQUEST, &e);
-            }
-        }
         let new_sources: Option<Vec<Source>> = b.sources.map(|v| {
             v.into_iter()
                 .map(|mut s| {
@@ -320,10 +416,9 @@ async fn put_settings(State(st): State<AppState>, body: Bytes) -> Response {
                 return err(StatusCode::BAD_REQUEST, &e);
             }
         }
-        if let Some(ui) = &b.ui {
-            let bytes = serde_json::to_vec_pretty(ui).unwrap_or_default();
-            if let Err(e) = crate::config::write_atomic(&st.app_dir.join(UI_FILE), &bytes) {
-                return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("cannot write ui.json: {e}"));
+        if let Some(patch) = b.ui.take() {
+            if let Err((code, e)) = merge_ui(&st.app_dir, patch) {
+                return err(code, &e);
             }
         }
         if let Some(v) = new_sources {
@@ -557,6 +652,86 @@ mod tests {
         assert!(en.validate().is_ok());
         let bad: UiSettings = serde_json::from_str(r#"{"lang":"fr"}"#).unwrap();
         assert!(bad.validate().is_err());
+        // absent stays None (the PUT handler then keeps the stored value) and is not serialized as false
+        assert_eq!(u.prefer_selection, None);
+        assert!(!serde_json::to_string(&u).unwrap().contains("preferSelection"));
+        let ps: UiSettings = serde_json::from_str(r#"{"preferSelection":true}"#).unwrap();
+        assert!(ps.validate().is_ok() && ps.prefer_selection == Some(true));
+        assert!(serde_json::to_string(&ps).unwrap().contains(r#""preferSelection":true"#));
+        assert!(serde_json::from_str::<UiSettings>(r#"{"preferSelection":"yes"}"#).is_err());
+    }
+
+    fn tmp_dir(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("cm-ui-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+    fn patch(s: &str) -> UiPatch {
+        serde_json::from_str(s).unwrap()
+    }
+
+    #[test]
+    fn partial_ui_merge_keeps_other_fields() {
+        let d = tmp_dir("partial");
+        merge_ui(
+            &d,
+            patch(r#"{"lang":"en","hidden":["cost","model"],"defaults":{"status":"all","starredOnly":true}}"#),
+        )
+        .unwrap();
+        let u =
+            merge_ui(&d, patch(r#"{"defaults":{"group":"project"},"hiddenAdd":["tokens"],"hiddenRemove":["cost"]}"#))
+                .unwrap();
+        assert_eq!(u.lang, "en");
+        assert_eq!(u.defaults.status, "all");
+        assert!(u.defaults.starred_only);
+        assert_eq!(u.defaults.group, "project");
+        assert_eq!(u.hidden, vec!["model".to_string(), "tokens".to_string()]);
+        assert_eq!(load_ui(&d), u);
+        // an invalid patch is rejected and leaves the stored file untouched
+        assert!(merge_ui(&d, patch(r#"{"mode":"x"}"#)).is_err());
+        assert_eq!(load_ui(&d), u);
+        assert!(serde_json::from_str::<UiPatch>(r#"{"bogus":1}"#).is_err());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn concurrent_puts_do_not_lose_fields() {
+        let d = tmp_dir("conc");
+        let keys: Vec<String> = (0..16).map(|i| format!("k{i}")).collect();
+        let hs: Vec<_> = keys
+            .iter()
+            .cloned()
+            .map(|k| {
+                let d = d.clone();
+                std::thread::spawn(move || {
+                    merge_ui(&d, patch(&format!(r#"{{"hiddenAdd":["{k}"]}}"#))).unwrap();
+                })
+            })
+            .collect();
+        for h in hs {
+            h.join().unwrap();
+        }
+        let mut got = load_ui(&d).hidden;
+        got.sort();
+        let mut want = keys;
+        want.sort();
+        assert_eq!(got, want);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn get_normalizes_prefer_selection() {
+        let d = tmp_dir("pref");
+        std::fs::write(d.join(UI_FILE), r#"{"mode":"icon"}"#).unwrap();
+        let u = load_ui(&d);
+        assert_eq!(u.mode, "icon");
+        assert!(serde_json::to_string(&u).unwrap().contains(r#""preferSelection":false"#));
+        // an omitted field in a PUT keeps the stored value
+        merge_ui(&d, patch(r#"{"preferSelection":true}"#)).unwrap();
+        let u = merge_ui(&d, patch(r#"{"lang":"en"}"#)).unwrap();
+        assert_eq!(u.prefer_selection, Some(true));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
