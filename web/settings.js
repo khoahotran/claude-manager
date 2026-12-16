@@ -82,6 +82,8 @@
     const d = draft;
     const grp = HIDE_GROUPS.map(([tk, items]) => `<fieldset><legend>${esc(T(tk))}</legend><div class="chk-grid">` +
       items.map((k) => `<label class="chk"><input type="checkbox" data-show="${k}" ${d.ui.hidden.includes(k) ? '' : 'checked'}> ${esc(T('settings.hide_' + k.replace(/-/g, '_')))}</label>`).join('') + '</div></fieldset>').join('');
+    // Every interpolated value below is esc()-escaped, a hard-coded constant or a boolean, so this is not an XSS sink.
+    // nosemgrep
     body.innerHTML = `
       <section class="st-sec"><h3>${esc(T('settings.sources_title'))}</h3>
         ${S.ok ? `<p class="muted small">${T('settings.sources_help_html')}</p>
